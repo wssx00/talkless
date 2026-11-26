@@ -160,15 +160,34 @@ struct HomeDashboardView: View {
                     .foregroundStyle(primaryText.opacity(0.9))
                 Spacer()
                 HStack(spacing: 10) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 11))
-                        .foregroundStyle(tertiaryText)
+                    Button {
+                        controller.shiftRachaMonths(by: -6)
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(secondaryText)
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Ver 6 meses anteriores")
+
                     Text(stats.dateRangeLabel)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(secondaryText)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11))
-                        .foregroundStyle(tertiaryText)
+
+                    Button {
+                        controller.shiftRachaMonths(by: 6)
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(controller.rachaMonthOffset < 0 ? secondaryText : tertiaryText.opacity(0.4))
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(controller.rachaMonthOffset >= 0)
+                    .help("Ver 6 meses siguientes")
                 }
             }
 

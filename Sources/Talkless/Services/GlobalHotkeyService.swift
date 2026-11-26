@@ -2,9 +2,8 @@ import AppKit
 import Carbon.HIToolbox
 import Foundation
 
-/// Registra cualquier atajo global de macOS:
-/// - Combinaciones o teclas normales (ej. ⌥+Espacio, F5, ⌘+⇧+D): usa Carbon RegisterEventHotKey (funciona en cualquier app).
-/// - Teclas modificadoras solas (ej. Fn, ⌥ Derecha, ⌘ Derecha, ⌃): monitoriza flagsChanged sin interferir con otros atajos.
+/// Registra cualquier atajo global de macOS con soporte para modo Toggle y Push-to-Talk
+/// (eventos Press y Release), además de cancelación global con la tecla Esc mientras grabas.
 @MainActor
 final class GlobalHotkeyService {
     private var hotKeyRef: EventHotKeyRef?
@@ -14,19 +13,29 @@ final class GlobalHotkeyService {
     private var globalKeyDownMonitor: Any?
     private var localKeyDownMonitor: Any?
 
+    // Monitores temporales de Esc para cancelar grabación
+    private var globalEscMonitor: Any?
+    private var localEscMonitor: Any?
+
     private var currentBinding: HotkeyBinding = .optionSpace
-    private var onTrigger: (@MainActor () -> Void)?
+    private var onPress: (@MainActor () -> Void)?
+    private var onRelease: (@MainActor () -> Void)?
     private var isPaused: Bool = false
 
-    // Estado para detectar toque limpio de tecla modificadora sola
+    private var modifierDownActive: Bool = false
     private var modifierPressedAlone: Bool = false
 
     private static weak var activeInstance: GlobalHotkeyService?
 
-    func start(binding: HotkeyBinding, onTrigger: @escaping @MainActor () -> Void) {
+    func start(
+        binding: HotkeyBinding,
+        onPress: @escaping @MainActor () -> Void,
+        onRelease: @escaping @MainActor () -> Void
+    ) {
         stop()
         self.currentBinding = binding
-        self.onTrigger = onTrigger
+        self.onPress = onPress
+        self.onRelease = onRelease
         Self.activeInstance = self
 
         switch binding.kind {
@@ -38,18 +47,47 @@ final class GlobalHotkeyService {
     }
 
     func update(binding: HotkeyBinding) {
-        guard let onTrigger else {
+        guard let onPress, let onRelease else {
             self.currentBinding = binding
             return
         }
-        start(binding: binding, onTrigger: onTrigger)
+        start(binding: binding, onPress: onPress, onRelease: onRelease)
     }
 
     func setPaused(_ paused: Bool) {
         isPaused = paused
     }
 
+    func startEscapeCancelMonitor(onCancel: @escaping @MainActor () -> Void) {
+        stopEscapeCancelMonitor()
+
+        globalEscMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { event in
+            if event.keyCode == 53 {
+                Task { @MainActor in onCancel() }
+            }
+        }
+        localEscMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.keyCode == 53 {
+                Task { @MainActor in onCancel() }
+                return nil
+            }
+            return event
+        }
+    }
+
+    func stopEscapeCancelMonitor() {
+        if let globalEscMonitor {
+            NSEvent.removeMonitor(globalEscMonitor)
+            self.globalEscMonitor = nil
+        }
+        if let localEscMonitor {
+            NSEvent.removeMonitor(localEscMonitor)
+            self.localEscMonitor = nil
+        }
+    }
+
     func stop() {
+        stopEscapeCancelMonitor()
         if let hotKeyRef {
             UnregisterEventHotKey(hotKeyRef)
             self.hotKeyRef = nil
@@ -74,19 +112,25 @@ final class GlobalHotkeyService {
             NSEvent.removeMonitor(localKeyDownMonitor)
             self.localKeyDownMonitor = nil
         }
+        modifierDownActive = false
         modifierPressedAlone = false
     }
 
     private func registerCarbonHotKey(keyCode: UInt32, modifiers: UInt32) {
-        var eventType = EventTypeSpec(
-            eventClass: OSType(kEventClassKeyboard),
-            eventKind: UInt32(kEventHotKeyPressed)
-        )
+        var eventTypes = [
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased))
+        ]
 
-        let callback: EventHandlerUPP = { _, _, _ in
+        let callback: EventHandlerUPP = { _, eventRef, _ in
+            let kind = GetEventKind(eventRef)
             Task { @MainActor in
                 guard let instance = GlobalHotkeyService.activeInstance, !instance.isPaused else { return }
-                instance.onTrigger?()
+                if kind == UInt32(kEventHotKeyPressed) {
+                    instance.onPress?()
+                } else if kind == UInt32(kEventHotKeyReleased) {
+                    instance.onRelease?()
+                }
             }
             return noErr
         }
@@ -94,8 +138,8 @@ final class GlobalHotkeyService {
         InstallEventHandler(
             GetApplicationEventTarget(),
             callback,
-            1,
-            &eventType,
+            eventTypes.count,
+            &eventTypes,
             nil,
             &eventHandlerRef
         )
@@ -112,7 +156,6 @@ final class GlobalHotkeyService {
     }
 
     private func registerSingleModifierMonitor(targetKeyCode: UInt16) {
-        // Si el usuario pulsa otra tecla mientras sostiene el modificador, no disparar al soltar
         globalKeyDownMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.modifierPressedAlone = false
@@ -149,13 +192,20 @@ final class GlobalHotkeyService {
         let expectedFlag = Self.modifierFlag(for: targetKeyCode)
         let isNowDown = flags.contains(expectedFlag)
 
-        if isNowDown {
-            // Solo activar si no hay otros modificadores pulsados a la vez
+        if isNowDown && !modifierDownActive {
             let otherFlags = flags.subtracting([expectedFlag, .capsLock, .numericPad])
-            modifierPressedAlone = otherFlags.isEmpty
-        } else if modifierPressedAlone {
+            if otherFlags.isEmpty {
+                modifierDownActive = true
+                modifierPressedAlone = true
+                onPress?()
+            }
+        } else if !isNowDown && modifierDownActive {
+            modifierDownActive = false
+            let wasAlone = modifierPressedAlone
             modifierPressedAlone = false
-            onTrigger?()
+            if wasAlone {
+                onRelease?()
+            }
         }
     }
 

@@ -87,7 +87,10 @@ enum TranscriptionEngineFactory {
             let path = settings.parakeetModelPath.isEmpty
                 ? ParakeetUltraEngine.defaultModelDirectory.path
                 : settings.parakeetModelPath
-            return ParakeetUltraEngine(modelDirectory: URL(fileURLWithPath: path, isDirectory: true))
+            return ParakeetUltraEngine(
+                modelDirectory: URL(fileURLWithPath: path, isDirectory: true),
+                trimSilence: settings.trimSilenceEnabled
+            )
         case .appleSpeech:
             return AppleSpeechTranscriptionEngine()
         case .cloudAPI:

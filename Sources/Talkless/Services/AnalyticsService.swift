@@ -133,9 +133,14 @@ struct DashboardStats {
     let otherAppsPercentage: Double
 
     @MainActor
-    static func compute(from records: [TranscriptionRecord], referenceDate: Date = Date()) -> DashboardStats {
+    static func compute(
+        from records: [TranscriptionRecord],
+        referenceDate: Date = Date(),
+        monthOffset: Int = 0
+    ) -> DashboardStats {
         let cal = Calendar.current
         let today = cal.startOfDay(for: referenceDate)
+        let gridAnchor = cal.date(byAdding: .month, value: monthOffset, to: today) ?? today
 
         // Palabras y dictados por día
         var wordsByDay: [Date: Int] = [:]
@@ -211,12 +216,12 @@ struct DashboardStats {
             prevDay = d
         }
 
-        // Heatmap: 26 semanas terminando en la semana actual
-        let weekday = cal.component(.weekday, from: today) // 1=Dom..7=Sáb
+        // Heatmap: 26 semanas terminando en la semana del gridAnchor (permite navegar meses con < >)
+        let weekday = cal.component(.weekday, from: gridAnchor) // 1=Dom..7=Sáb
         let daysToEndOfWeek = (7 - weekday)
-        let endOfGrid = cal.date(byAdding: .day, value: daysToEndOfWeek, to: today) ?? today
+        let endOfGrid = cal.date(byAdding: .day, value: daysToEndOfWeek, to: gridAnchor) ?? gridAnchor
         let totalDays = 26 * 7
-        let startOfGrid = cal.date(byAdding: .day, value: -(totalDays - 1), to: endOfGrid) ?? today
+        let startOfGrid = cal.date(byAdding: .day, value: -(totalDays - 1), to: endOfGrid) ?? gridAnchor
 
         let maxDailyWords = max(wordsByDay.values.max() ?? 1, 1)
         var weeks: [[HeatmapDay]] = []
@@ -259,8 +264,8 @@ struct DashboardStats {
         }
 
         let startMonth = monthFormatter.string(from: startOfGrid).replacingOccurrences(of: ".", with: "").lowercased()
-        let endMonth = monthFormatter.string(from: today).replacingOccurrences(of: ".", with: "").lowercased()
-        let year = cal.component(.year, from: today)
+        let endMonth = monthFormatter.string(from: gridAnchor).replacingOccurrences(of: ".", with: "").lowercased()
+        let year = cal.component(.year, from: gridAnchor)
         let dateRangeLabel = "\(startMonth) – \(endMonth) \(year)"
 
         // WPM y ritmo

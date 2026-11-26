@@ -1,4 +1,6 @@
 @preconcurrency import AVFoundation
+import AudioToolbox
+import CoreAudio
 import Foundation
 
 enum AudioCaptureError: LocalizedError {
@@ -25,12 +27,30 @@ final class AudioCaptureService: @unchecked Sendable {
     private var startedAt: Date?
     private var isRecording = false
 
-    func startRecording(onLevelUpdate: @escaping @Sendable (Float) -> Void) throws {
+    func startRecording(
+        inputDeviceUID: String = "",
+        onLevelUpdate: @escaping @Sendable (Float) -> Void
+    ) throws {
         guard !isRecording else { return }
 
         // Reiniciar instancia del motor para evitar estados obsoletos al cambiar de micrófono/AirPods
         engine = AVAudioEngine()
         let inputNode = engine.inputNode
+
+        // Aplicar micrófono específico si el usuario eligió uno en Ajustes
+        if !inputDeviceUID.isEmpty,
+           var devID = AudioDeviceService.deviceID(forUID: inputDeviceUID),
+           let audioUnit = inputNode.audioUnit {
+            AudioUnitSetProperty(
+                audioUnit,
+                kAudioOutputUnitProperty_CurrentDevice,
+                kAudioUnitScope_Global,
+                0,
+                &devID,
+                UInt32(MemoryLayout<AudioDeviceID>.size)
+            )
+        }
+
         let inputFormat = inputNode.outputFormat(forBus: 0)
         guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
             throw AudioCaptureError.invalidInputFormat

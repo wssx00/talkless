@@ -6,9 +6,11 @@ import Foundation
 final class ParakeetUltraEngine: TranscriptionEngine, @unchecked Sendable {
     let kind: TranscriptionEngineKind = .parakeetUltra
     private let modelDirectory: URL
+    private let trimSilence: Bool
 
-    init(modelDirectory: URL) {
+    init(modelDirectory: URL, trimSilence: Bool = true) {
         self.modelDirectory = modelDirectory
+        self.trimSilence = trimSilence
     }
 
     static var defaultModelDirectory: URL {
@@ -31,9 +33,16 @@ final class ParakeetUltraEngine: TranscriptionEngine, @unchecked Sendable {
 
     func transcribe(audioFileURL: URL, localeIdentifier: String) async throws -> String {
         let loaded = try await ParakeetModelStore.shared.load(from: modelDirectory)
-        let samples = try Self.loadMono16kFloatSamples(from: audioFileURL)
+        var samples = try Self.loadMono16kFloatSamples(from: audioFileURL)
         guard !samples.isEmpty else {
             throw TranscriptionError.emptyTranscript
+        }
+
+        if trimSilence {
+            samples = Self.trimLeadingAndTrailingSilence(samples)
+            if samples.isEmpty {
+                throw TranscriptionError.emptyTranscript
+            }
         }
 
         // Parakeet Preprocessor recibe ventanas de hasta 15s (240,000 muestras @ 16kHz)
@@ -117,6 +126,42 @@ final class ParakeetUltraEngine: TranscriptionEngine, @unchecked Sendable {
             return []
         }
         return Array(UnsafeBufferPointer(start: ptr, count: Int(outBuffer.frameLength)))
+    }
+
+    /// Recorta silencios largos al inicio y final (VAD basado en energía RMS por ventanas de 20 ms)
+    /// manteniendo 250 ms de margen para que Parakeet no pierda consonantes iniciales ni finales.
+    private static func trimLeadingAndTrailingSilence(_ samples: [Float]) -> [Float] {
+        let windowSize = 320 // 20 ms @ 16 kHz
+        guard samples.count > windowSize * 4 else { return samples }
+
+        let threshold: Float = 0.008
+        var firstVoice = -1
+        var lastVoice = -1
+
+        var i = 0
+        while i + windowSize <= samples.count {
+            var sumSq: Float = 0
+            for j in i..<(i + windowSize) {
+                let v = samples[j]
+                sumSq += v * v
+            }
+            let rms = sqrt(sumSq / Float(windowSize))
+            if rms >= threshold {
+                if firstVoice == -1 { firstVoice = i }
+                lastVoice = i + windowSize
+            }
+            i += windowSize
+        }
+
+        guard firstVoice != -1, lastVoice > firstVoice else {
+            // Si todo fue muy bajo, devolver original para no descartar voz susurrada
+            return samples
+        }
+
+        let pad = 4_000 // 250 ms @ 16 kHz
+        let start = max(0, firstVoice - pad)
+        let end = min(samples.count, lastVoice + pad)
+        return Array(samples[start..<end])
     }
 }
 

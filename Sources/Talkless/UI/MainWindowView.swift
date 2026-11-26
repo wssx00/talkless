@@ -94,6 +94,8 @@ final class MainWindowState: ObservableObject {
     @Published var selectedTab: SidebarTab = .home
     @Published var searchQuery: String = ""
     @Published var isDropTargeted: Bool = false
+    @Published var newDictSpoken: String = ""
+    @Published var newDictReplacement: String = ""
 }
 
 struct MainWindowView: View {
@@ -258,6 +260,14 @@ struct MainWindowView: View {
             HStack {
                 TextField("Buscar en el historial...", text: $uiState.searchQuery)
                     .textFieldStyle(.roundedBorder)
+                Menu("Exportar") {
+                    ForEach(HistoryExportFormat.allCases) { format in
+                        Button(format.rawValue) {
+                            controller.exportHistory(format: format)
+                        }
+                    }
+                }
+                .disabled(controller.history.isEmpty)
                 Button("Limpiar todo", role: .destructive) {
                     controller.clearHistory()
                 }
@@ -391,25 +401,95 @@ struct MainWindowView: View {
                 }
             }
 
-            Section("Post-procesamiento con IA (AIPostProcessor — listo para conectar)") {
+            Section("Mejora de texto con IA (Post-procesamiento)") {
                 Picker("Proveedor de IA", selection: $controller.settings.aiProvider) {
                     ForEach(AIProviderKind.allCases) { provider in
                         Text(provider.displayName).tag(provider)
                     }
                 }
-                TextField("Endpoint / Base URL (opcional)", text: $controller.settings.aiEndpointURL)
-                TextField("Modelo (ej. gemini-2.5-flash, gpt-4o-mini)", text: $controller.settings.aiModelName)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Prompt de sistema")
+
+                if controller.settings.aiProvider != .disabled {
+                    Picker("Modo de redacción", selection: $controller.settings.aiModePreset) {
+                        ForEach(AIModePreset.allCases) { mode in
+                            Text(mode.displayName).tag(mode)
+                        }
+                    }
+
+                    if controller.settings.aiProvider != .localOllama {
+                        SecureField("API Key", text: $controller.settings.aiAPIKey)
+                    }
+
+                    TextField(
+                        "Modelo (por defecto: \(controller.settings.aiProvider.defaultModel))",
+                        text: $controller.settings.aiModelName
+                    )
+                    TextField(
+                        "Endpoint (por defecto: \(controller.settings.aiProvider.defaultEndpoint))",
+                        text: $controller.settings.aiEndpointURL
+                    )
+
+                    if controller.settings.aiModePreset == .custom {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Instrucciones personalizadas")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            TextEditor(text: $controller.settings.aiSystemPrompt)
+                                .frame(height: 80)
+                                .font(.body)
+                        }
+                    }
+                } else {
+                    Text("Cuando está desactivado, Talkless pega exactamente lo que transcribe Parakeet Ultra sin enviar texto a ninguna IA externa.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    TextEditor(text: $controller.settings.aiSystemPrompt)
-                        .frame(height: 80)
-                        .font(.body)
                 }
-                Text("La interfaz AIPostProcessor ya está integrada en el pipeline. Por ahora opera en modo passthrough hasta que agregues tus credenciales o cliente LLM.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            }
+
+            Section("Diccionario personal (reemplazos automáticos)") {
+                HStack(spacing: 8) {
+                    TextField("Cuando escuche (ej. talcules)", text: $uiState.newDictSpoken)
+                        .textFieldStyle(.roundedBorder)
+                    Image(systemName: "arrow.right")
+                        .foregroundStyle(.secondary)
+                    TextField("Escribir (ej. Talkless)", text: $uiState.newDictReplacement)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Agregar") {
+                        let s = uiState.newDictSpoken.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let r = uiState.newDictReplacement.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !s.isEmpty, !r.isEmpty else { return }
+                        controller.settings.dictionaryReplacements.append(DictionaryReplacement(spoken: s, replacement: r))
+                        uiState.newDictSpoken = ""
+                        uiState.newDictReplacement = ""
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
+
+                if controller.settings.dictionaryReplacements.isEmpty {
+                    Text("Agrega nombres propios, marcas o términos técnicos para corregirlos automáticamente.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(controller.settings.dictionaryReplacements) { item in
+                        HStack {
+                            Text(item.spoken)
+                                .font(.system(.body, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                            Image(systemName: "arrow.right")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(item.replacement)
+                                .font(.body.bold())
+                            Spacer()
+                            Button(role: .destructive) {
+                                controller.settings.dictionaryReplacements.removeAll { $0.id == item.id }
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    }
+                }
             }
         }
         .formStyle(.grouped)
@@ -421,8 +501,16 @@ struct MainWindowView: View {
     // MARK: - Ajustes
     private var settingsView: some View {
         Form {
-            Section("Atajo global (cualquier tecla del teclado)") {
+            Section("Atajo global y modo de activación") {
                 HotkeyRecorderView(controller: controller)
+                Picker("Modo de uso", selection: $controller.settings.triggerMode) {
+                    ForEach(DictationTriggerMode.allCases) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+                Text("Consejo: puedes pulsar Esc en cualquier momento mientras grabas para cancelar sin pegar nada.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Apariencia") {
@@ -436,13 +524,33 @@ struct MainWindowView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Section("Idioma y Dictado") {
+            Section("Micrófono, Idioma y Audio") {
+                HStack {
+                    Picker("Micrófono", selection: $controller.settings.selectedMicrophoneUID) {
+                        Text("Predeterminado del sistema").tag("")
+                        ForEach(controller.availableMicrophones) { mic in
+                            Text(mic.name).tag(mic.id)
+                        }
+                    }
+                    Button {
+                        controller.refreshMicrophones()
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .controlSize(.small)
+                    .help("Actualizar lista de micrófonos")
+                }
+
                 Picker("Idioma de reconocimiento", selection: $controller.settings.localeIdentifier) {
                     ForEach(AppSettings.supportedLocales, id: \.id) { locale in
                         Text(locale.name).tag(locale.id)
                     }
                 }
-                Toggle("Mostrar indicador flotante (HUD) al grabar", isOn: $controller.settings.showFloatingHUD)
+                Toggle("Mostrar indicador flotante (pill) al grabar", isOn: $controller.settings.showFloatingHUD)
+                Toggle("Pausar música/videos automáticamente mientras hablo", isOn: $controller.settings.pauseMediaWhileDictating)
+                Toggle("Recortar silencios automáticamente (VAD)", isOn: $controller.settings.trimSilenceEnabled)
+                Toggle("Detener automáticamente tras 2 s de silencio", isOn: $controller.settings.autoStopOnSilenceEnabled)
+                Toggle("Abrir Talkless automáticamente al iniciar el Mac", isOn: $controller.settings.launchAtLogin)
             }
 
             Section("Sonidos") {

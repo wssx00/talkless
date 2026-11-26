@@ -6,6 +6,8 @@
     <string>es</string>
     <key>CFBundleExecutable</key>
     <string>Talkless</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>app.talkless.desktop</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -15,9 +17,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.18.26-beta</string>
+    <string>1.20.26-beta</string>
     <key>CFBundleVersion</key>
-    <string>11826</string>
+    <string>12026</string>
     <key>NSHumanReadableCopyright</key>
     <string>Created by ABR LLC</string>
     <key>LSApplicationCategoryType</key>
