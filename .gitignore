@@ -1,0 +1,18 @@
+# SwiftPM / Build artifacts
+.build/
+.swiftpm/
+build/
+*.xcodeproj
+*.xcworkspace
+DerivedData/
+
+# macOS
+.DS_Store
+*.swp
+*~
+
+# Local user data / certificates
+*.p12
+*.pem
+*.cer
+*.key

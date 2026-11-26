@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>es</string>
+    <key>CFBundleExecutable</key>
+    <string>Talkless</string>
+    <key>CFBundleIdentifier</key>
+    <string>app.talkless.desktop</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>Talkless</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.18.26-beta</string>
+    <key>CFBundleVersion</key>
+    <string>11826</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Created by ABR LLC</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.productivity</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Talkless necesita acceso al micrófono para grabar tu voz y transcribirla.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Talkless utiliza el reconocimiento de voz de macOS como motor alternativo.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Talkless utiliza eventos del sistema para pegar el texto transcrito en la aplicación activa.</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Audio Files</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.audio</string>
+                <string>public.mp3</string>
+                <string>public.mpeg-4-audio</string>
+                <string>com.microsoft.waveform-audio</string>
+                <string>org.xiph.flac</string>
+            </array>
+        </dict>
+    </array>
+</dict>
+</plist>
