@@ -6,6 +6,64 @@ protocol AIPostProcessor: Sendable {
     func process(text: String, settings: AppSettings) async throws -> String
 }
 
+/// Expande snippets / plantillas por voz (ej. "firma abr" -> "Saludos,\nABR LLC").
+enum VoiceSnippetExpander {
+    static func apply(_ snippets: [VoiceSnippet], to text: String) -> String {
+        let cleanedWhole = text
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            .lowercased()
+
+        // Coincidencia exacta de toda la frase
+        for snippet in snippets {
+            let trigger = snippet.trigger.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !trigger.isEmpty, !snippet.expansion.isEmpty else { continue }
+            if cleanedWhole == trigger {
+                return snippet.expansion
+            }
+        }
+
+        // Reemplazo dentro de una frase
+        var result = text
+        for snippet in snippets {
+            let trigger = snippet.trigger.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trigger.isEmpty, !snippet.expansion.isEmpty else { continue }
+            let escaped = NSRegularExpression.escapedPattern(for: trigger)
+            if let regex = try? NSRegularExpression(pattern: "\\b\(escaped)\\b", options: [.caseInsensitive]) {
+                let range = NSRange(result.startIndex..<result.endIndex, in: result)
+                result = regex.stringByReplacingMatches(
+                    in: result,
+                    options: [],
+                    range: range,
+                    withTemplate: NSRegularExpression.escapedTemplate(for: snippet.expansion)
+                )
+            }
+        }
+        return result
+    }
+}
+
+/// Procesa comandos de voz de formato ("nueva línea", "nuevo párrafo", "salto de línea").
+enum VoiceCommandProcessor {
+    static func apply(to text: String, enabled: Bool) -> String {
+        guard enabled else { return text }
+        var result = text
+        let rules: [(pattern: String, replacement: String)] = [
+            ("(?i)\\s*[,.]?\\s*\\bnuevo p[aá]rrafo\\b\\s*[,.]?\\s*", "\n\n"),
+            ("(?i)\\s*[,.]?\\s*\\bnew paragraph\\b\\s*[,.]?\\s*", "\n\n"),
+            ("(?i)\\s*[,.]?\\s*\\bnueva l[ií]nea\\b\\s*[,.]?\\s*", "\n"),
+            ("(?i)\\s*[,.]?\\s*\\bsalto de l[ií]nea\\b\\s*[,.]?\\s*", "\n"),
+            ("(?i)\\s*[,.]?\\s*\\bnew line\\b\\s*[,.]?\\s*", "\n")
+        ]
+        for rule in rules {
+            if let regex = try? NSRegularExpression(pattern: rule.pattern) {
+                let range = NSRange(result.startIndex..<result.endIndex, in: result)
+                result = regex.stringByReplacingMatches(in: result, options: [], range: range, withTemplate: rule.replacement)
+            }
+        }
+        return result.trimmingCharacters(in: .whitespaces)
+    }
+}
+
 /// Aplica el diccionario personal de reemplazos antes o después de la IA.
 enum DictionaryReplacer {
     static func apply(_ replacements: [DictionaryReplacement], to text: String) -> String {

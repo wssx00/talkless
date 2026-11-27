@@ -155,16 +155,51 @@ struct DictionaryReplacement: Identifiable, Codable, Equatable, Sendable {
     ]
 }
 
+struct VoiceSnippet: Identifiable, Codable, Equatable, Sendable {
+    let id: UUID
+    var trigger: String
+    var expansion: String
+
+    init(id: UUID = UUID(), trigger: String, expansion: String) {
+        self.id = id
+        self.trigger = trigger
+        self.expansion = expansion
+    }
+
+    static let defaults: [VoiceSnippet] = [
+        VoiceSnippet(trigger: "firma abr", expansion: "Saludos,\nABR LLC")
+    ]
+}
+
+struct AppModeRule: Identifiable, Codable, Equatable, Sendable {
+    let id: UUID
+    var appNameContains: String
+    var mode: AIModePreset
+
+    init(id: UUID = UUID(), appNameContains: String, mode: AIModePreset) {
+        self.id = id
+        self.appNameContains = appNameContains
+        self.mode = mode
+    }
+
+    static let defaults: [AppModeRule] = [
+        AppModeRule(appNameContains: "Mail", mode: .formalEmail),
+        AppModeRule(appNameContains: "WhatsApp", mode: .conciseMessage),
+        AppModeRule(appNameContains: "Slack", mode: .conciseMessage)
+    ]
+}
+
 struct TranscriptionRecord: Identifiable, Codable, Equatable, Sendable {
     let id: UUID
     let createdAt: Date
     let rawText: String
-    let finalText: String
+    var finalText: String
     let durationSeconds: TimeInterval
     let engine: TranscriptionEngineKind
     let sourceName: String
     let targetAppName: String?
     let targetAppBundleID: String?
+    var isFavorite: Bool
 
     var wordCount: Int {
         finalText.split { $0.isWhitespace || $0.isNewline }.count
@@ -179,7 +214,8 @@ struct TranscriptionRecord: Identifiable, Codable, Equatable, Sendable {
         engine: TranscriptionEngineKind,
         sourceName: String = "Micrófono",
         targetAppName: String? = nil,
-        targetAppBundleID: String? = nil
+        targetAppBundleID: String? = nil,
+        isFavorite: Bool = false
     ) {
         self.id = id
         self.createdAt = createdAt
@@ -190,14 +226,29 @@ struct TranscriptionRecord: Identifiable, Codable, Equatable, Sendable {
         self.sourceName = sourceName
         self.targetAppName = targetAppName
         self.targetAppBundleID = targetAppBundleID
+        self.isFavorite = isFavorite
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        rawText = try c.decode(String.self, forKey: .rawText)
+        finalText = try c.decode(String.self, forKey: .finalText)
+        durationSeconds = try c.decode(TimeInterval.self, forKey: .durationSeconds)
+        engine = try c.decode(TranscriptionEngineKind.self, forKey: .engine)
+        sourceName = try c.decode(String.self, forKey: .sourceName)
+        targetAppName = try c.decodeIfPresent(String.self, forKey: .targetAppName)
+        targetAppBundleID = try c.decodeIfPresent(String.self, forKey: .targetAppBundleID)
+        isFavorite = try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
     }
 }
 
 enum AppInfo {
     static let name = "Talkless"
     static let creator = "Created by ABR LLC"
-    static let version = "Beta 1.20.26"
-    static let fullCredit = "Created by ABR LLC · Beta 1.20.26"
+    static let version = "Beta 1.21.26"
+    static let fullCredit = "Created by ABR LLC · Beta 1.21.26"
 }
 
 enum AppTheme: String, CaseIterable, Codable, Identifiable, Sendable {
@@ -291,8 +342,12 @@ struct AppSettings: Codable, Equatable, Sendable {
     var startSoundName: String = "Tink"
     var stopSoundName: String = "Pop"
 
-    // Diccionario personal
+    // Diccionario personal, snippets, comandos de voz y modos por app
+    var voiceCommandsEnabled: Bool = true
     var dictionaryReplacements: [DictionaryReplacement] = DictionaryReplacement.defaults
+    var voiceSnippets: [VoiceSnippet] = VoiceSnippet.defaults
+    var appModeRulesEnabled: Bool = true
+    var appModeRules: [AppModeRule] = AppModeRule.defaults
 
     // Post-procesamiento con IA
     var aiProvider: AIProviderKind = .disabled
@@ -324,7 +379,11 @@ struct AppSettings: Codable, Equatable, Sendable {
         soundFeedbackEnabled = try c.decodeIfPresent(Bool.self, forKey: .soundFeedbackEnabled) ?? true
         startSoundName = try c.decodeIfPresent(String.self, forKey: .startSoundName) ?? "Tink"
         stopSoundName = try c.decodeIfPresent(String.self, forKey: .stopSoundName) ?? "Pop"
+        voiceCommandsEnabled = try c.decodeIfPresent(Bool.self, forKey: .voiceCommandsEnabled) ?? true
         dictionaryReplacements = try c.decodeIfPresent([DictionaryReplacement].self, forKey: .dictionaryReplacements) ?? DictionaryReplacement.defaults
+        voiceSnippets = try c.decodeIfPresent([VoiceSnippet].self, forKey: .voiceSnippets) ?? VoiceSnippet.defaults
+        appModeRulesEnabled = try c.decodeIfPresent(Bool.self, forKey: .appModeRulesEnabled) ?? true
+        appModeRules = try c.decodeIfPresent([AppModeRule].self, forKey: .appModeRules) ?? AppModeRule.defaults
         aiProvider = try c.decodeIfPresent(AIProviderKind.self, forKey: .aiProvider) ?? .disabled
         aiModePreset = try c.decodeIfPresent(AIModePreset.self, forKey: .aiModePreset) ?? .cleanAndPunctuate
         aiSystemPrompt = try c.decodeIfPresent(String.self, forKey: .aiSystemPrompt) ?? AIModePreset.cleanAndPunctuate.systemPrompt

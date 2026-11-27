@@ -32,6 +32,14 @@ final class ParakeetUltraEngine: TranscriptionEngine, @unchecked Sendable {
     }
 
     func transcribe(audioFileURL: URL, localeIdentifier: String) async throws -> String {
+        try await transcribeWithProgress(audioFileURL: audioFileURL, localeIdentifier: localeIdentifier, onProgress: nil)
+    }
+
+    func transcribeWithProgress(
+        audioFileURL: URL,
+        localeIdentifier: String,
+        onProgress: (@Sendable (Double) -> Void)?
+    ) async throws -> String {
         let loaded = try await ParakeetModelStore.shared.load(from: modelDirectory)
         var samples = try Self.loadMono16kFloatSamples(from: audioFileURL)
         guard !samples.isEmpty else {
@@ -47,8 +55,10 @@ final class ParakeetUltraEngine: TranscriptionEngine, @unchecked Sendable {
 
         // Parakeet Preprocessor recibe ventanas de hasta 15s (240,000 muestras @ 16kHz)
         let chunkSize = 240_000
+        let totalChunks = max(1, Int(ceil(Double(samples.count) / Double(chunkSize))))
         var transcriptParts: [String] = []
         var offset = 0
+        var chunkIndex = 0
 
         while offset < samples.count {
             let end = min(offset + chunkSize, samples.count)
@@ -57,6 +67,8 @@ final class ParakeetUltraEngine: TranscriptionEngine, @unchecked Sendable {
             if !piece.isEmpty {
                 transcriptParts.append(piece)
             }
+            chunkIndex += 1
+            onProgress?(Double(chunkIndex) / Double(totalChunks))
             offset = end
         }
 

@@ -39,6 +39,15 @@ final class AppController: ObservableObject {
     @Published var availableMicrophones: [AudioInputDevice] = []
     @Published var targetAppDisplayName: String = "Talkless"
     @Published var targetAppIcon: NSImage?
+
+    // Progreso de transcripción de archivos/videos y Modo Reuniones
+    @Published var isTranscribingFile: Bool = false
+    @Published var fileTranscriptionProgress: Double = 0
+    @Published var fileTranscriptionStatus: String = ""
+    @Published var isMeetingRecording: Bool = false
+    @Published var meetingElapsedSeconds: TimeInterval = 0
+    @Published var meetingErrorMessage: String?
+    @Published var reprocessingRecordID: UUID?
     @Published var settings: AppSettings {
         didSet {
             storage.saveSettings(settings)
@@ -59,13 +68,16 @@ final class AppController: ObservableObject {
     let soundService = SoundFeedbackService()
 
     private let audioService = AudioCaptureService()
+    private let meetingService = MeetingCaptureService()
     private let hotkeyService = GlobalHotkeyService()
     private let insertionService = TextInsertionService()
     private let mediaControl = MediaControlService()
     private let storage = StorageService()
     private var hudController: FloatingHUDController?
     private var recordingTimer: Timer?
+    private var meetingTimer: Timer?
     private var recordingStartedAt: Date?
+    private var meetingStartedAt: Date?
     private var activeTargetApp: NSRunningApplication?
     private var activeTargetAppName: String?
     private var activeTargetAppBundleID: String?
@@ -282,16 +294,137 @@ final class AppController: ObservableObject {
     }
 
     func transcribeImportedFile(url: URL) {
-        guard !state.isBusy else { return }
-        if settings.showFloatingHUD {
-            hudController?.show()
-        }
+        guard !state.isBusy, !isTranscribingFile else { return }
+        isTranscribingFile = true
+        fileTranscriptionProgress = 0.05
+        fileTranscriptionStatus = "Extrayendo audio de \(url.lastPathComponent)..."
+
         Task {
-            await processAudioFile(url: url, duration: 0, sourceName: url.lastPathComponent, deleteAfter: false)
+            defer {
+                self.isTranscribingFile = false
+            }
+            do {
+                let extracted = try await MediaImportService.extractAudioToWAV(from: url) { progress in
+                    Task { @MainActor in
+                        self.fileTranscriptionProgress = 0.05 + progress * 0.35
+                    }
+                }
+                fileTranscriptionStatus = "Transcribiendo con \(settings.selectedEngine.displayName)..."
+                await processAudioFile(
+                    url: extracted.wavURL,
+                    duration: extracted.durationSeconds,
+                    sourceName: url.lastPathComponent,
+                    deleteAfter: true,
+                    onProgress: { progress in
+                        Task { @MainActor in
+                            self.fileTranscriptionProgress = 0.40 + progress * 0.60
+                        }
+                    }
+                )
+                fileTranscriptionProgress = 1.0
+                fileTranscriptionStatus = "Transcripción completada y copiada al portapapeles."
+            } catch {
+                fileTranscriptionStatus = "Error: \(error.localizedDescription)"
+            }
         }
     }
 
-    private func processAudioFile(url: URL, duration: TimeInterval, sourceName: String, deleteAfter: Bool) async {
+    func pickAndTranscribeMediaFile() {
+        let panel = NSOpenPanel()
+        panel.title = "Seleccionar archivo de audio o video"
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.audio, .movie, .mpeg4Movie, .quickTimeMovie, .mp3, .wav, .mpeg4Audio]
+        if panel.runModal() == .OK, let url = panel.url {
+            transcribeImportedFile(url: url)
+        }
+    }
+
+    // MARK: - Modo Reuniones (Micrófono + Audio del sistema con ScreenCaptureKit)
+    func toggleMeetingRecording() {
+        if isMeetingRecording {
+            stopMeetingRecording()
+        } else {
+            startMeetingRecording()
+        }
+    }
+
+    func startMeetingRecording() {
+        guard !isMeetingRecording, !state.isBusy else { return }
+        meetingErrorMessage = nil
+
+        Task {
+            do {
+                try await meetingService.startSystemAudioCapture()
+                try audioService.startRecording(inputDeviceUID: settings.selectedMicrophoneUID) { _ in }
+                isMeetingRecording = true
+                meetingStartedAt = Date()
+                meetingElapsedSeconds = 0
+                meetingTimer?.invalidate()
+                meetingTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+                    Task { @MainActor [weak self] in
+                        guard let self, let started = self.meetingStartedAt else { return }
+                        self.meetingElapsedSeconds = Date().timeIntervalSince(started)
+                    }
+                }
+            } catch {
+                meetingErrorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    func stopMeetingRecording() {
+        guard isMeetingRecording else { return }
+        meetingTimer?.invalidate()
+        meetingTimer = nil
+        isMeetingRecording = false
+
+        let duration = meetingElapsedSeconds
+        guard let micCapture = try? audioService.stopRecording() else {
+            meetingErrorMessage = "No se pudo cerrar la grabación de micrófono."
+            return
+        }
+
+        isTranscribingFile = true
+        fileTranscriptionProgress = 0.15
+        fileTranscriptionStatus = "Mezclando micrófono + audio del sistema..."
+
+        Task {
+            defer {
+                try? FileManager.default.removeItem(at: micCapture.url)
+                self.isTranscribingFile = false
+            }
+            do {
+                let mixedURL = try await meetingService.stopSystemAudioCaptureAndMix(withMicURL: micCapture.url)
+                let shouldDeleteMixed = (mixedURL != micCapture.url)
+                fileTranscriptionStatus = "Transcribiendo reunión localmente..."
+                await processAudioFile(
+                    url: mixedURL,
+                    duration: duration,
+                    sourceName: "Reunión",
+                    deleteAfter: shouldDeleteMixed,
+                    onProgress: { p in
+                        Task { @MainActor in
+                            self.fileTranscriptionProgress = 0.25 + p * 0.75
+                        }
+                    }
+                )
+                fileTranscriptionProgress = 1.0
+                fileTranscriptionStatus = "Reunión transcrita y guardada en Historial."
+            } catch {
+                meetingErrorMessage = error.localizedDescription
+                fileTranscriptionStatus = "Error en reunión: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func processAudioFile(
+        url: URL,
+        duration: TimeInterval,
+        sourceName: String,
+        deleteAfter: Bool,
+        onProgress: (@Sendable (Double) -> Void)? = nil
+    ) async {
         defer {
             if deleteAfter {
                 try? FileManager.default.removeItem(at: url)
@@ -302,19 +435,42 @@ final class AppController: ObservableObject {
         let engine = TranscriptionEngineFactory.make(for: settings)
 
         do {
-            let rawText = try await engine.transcribe(
-                audioFileURL: url,
-                localeIdentifier: settings.localeIdentifier
-            )
+            let rawText: String
+            if let parakeet = engine as? ParakeetUltraEngine {
+                rawText = try await parakeet.transcribeWithProgress(
+                    audioFileURL: url,
+                    localeIdentifier: settings.localeIdentifier,
+                    onProgress: onProgress
+                )
+            } else {
+                rawText = try await engine.transcribe(
+                    audioFileURL: url,
+                    localeIdentifier: settings.localeIdentifier
+                )
+            }
 
-            // 1. Aplicar diccionario personal de reemplazos
-            var finalText = DictionaryReplacer.apply(settings.dictionaryReplacements, to: rawText)
+            // 1. Comandos de voz ("nueva línea", "nuevo párrafo")
+            var finalText = VoiceCommandProcessor.apply(to: rawText, enabled: settings.voiceCommandsEnabled)
 
-            // 2. Aplicar post-procesamiento con IA si el usuario activó un proveedor
+            // 2. Diccionario personal de reemplazos
+            finalText = DictionaryReplacer.apply(settings.dictionaryReplacements, to: finalText)
+
+            // 3. Snippets / Plantillas por voz
+            finalText = VoiceSnippetExpander.apply(settings.voiceSnippets, to: finalText)
+
+            // 4. Post-procesamiento con IA (aplicando regla automática por app si existe)
             if settings.aiProvider != .disabled {
                 state = .postProcessing
-                let processor = AIPostProcessorFactory.make(for: settings.aiProvider)
-                if let improved = try? await processor.process(text: finalText, settings: settings),
+                var effectiveSettings = settings
+                if settings.appModeRulesEnabled, let appName = activeTargetAppName {
+                    if let matched = settings.appModeRules.first(where: {
+                        !$0.appNameContains.isEmpty && appName.localizedCaseInsensitiveContains($0.appNameContains)
+                    }) {
+                        effectiveSettings.aiModePreset = matched.mode
+                    }
+                }
+                let processor = AIPostProcessorFactory.make(for: effectiveSettings.aiProvider)
+                if let improved = try? await processor.process(text: finalText, settings: effectiveSettings),
                    !improved.isEmpty {
                     finalText = improved
                 }
@@ -370,6 +526,32 @@ final class AppController: ObservableObject {
     func copyRecord(_ record: TranscriptionRecord) {
         activityTracker.recordHistoryCopy()
         insertionService.copyToClipboard(record.finalText)
+    }
+
+    func toggleFavorite(_ record: TranscriptionRecord) {
+        guard let idx = history.firstIndex(where: { $0.id == record.id }) else { return }
+        history[idx].isFavorite.toggle()
+        storage.saveHistory(history)
+    }
+
+    func reprocessRecord(_ record: TranscriptionRecord, with mode: AIModePreset) {
+        guard settings.aiProvider != .disabled else { return }
+        reprocessingRecordID = record.id
+
+        var customSettings = settings
+        customSettings.aiModePreset = mode
+        let processor = AIPostProcessorFactory.make(for: customSettings.aiProvider)
+
+        Task {
+            defer { self.reprocessingRecordID = nil }
+            if let improved = try? await processor.process(text: record.finalText, settings: customSettings),
+               !improved.isEmpty,
+               let idx = self.history.firstIndex(where: { $0.id == record.id }) {
+                self.history[idx].finalText = improved
+                self.storage.saveHistory(self.history)
+                self.insertionService.copyToClipboard(improved)
+            }
+        }
     }
 
     func deleteRecord(_ record: TranscriptionRecord) {

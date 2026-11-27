@@ -93,9 +93,14 @@ enum SidebarTab: String, CaseIterable, Identifiable {
 final class MainWindowState: ObservableObject {
     @Published var selectedTab: SidebarTab = .home
     @Published var searchQuery: String = ""
+    @Published var showFavoritesOnly: Bool = false
     @Published var isDropTargeted: Bool = false
     @Published var newDictSpoken: String = ""
     @Published var newDictReplacement: String = ""
+    @Published var newSnippetTrigger: String = ""
+    @Published var newSnippetExpansion: String = ""
+    @Published var newRuleAppName: String = ""
+    @Published var newRuleMode: AIModePreset = .formalEmail
 }
 
 struct MainWindowView: View {
@@ -260,6 +265,12 @@ struct MainWindowView: View {
             HStack {
                 TextField("Buscar en el historial...", text: $uiState.searchQuery)
                     .textFieldStyle(.roundedBorder)
+                Toggle(isOn: $uiState.showFavoritesOnly) {
+                    Label("Favoritos", systemImage: uiState.showFavoritesOnly ? "star.fill" : "star")
+                }
+                .toggleStyle(.button)
+                .controlSize(.regular)
+
                 Menu("Exportar") {
                     ForEach(HistoryExportFormat.allCases) { format in
                         Button(format.rawValue) {
@@ -277,8 +288,10 @@ struct MainWindowView: View {
 
             Divider()
 
-            let filtered = controller.history.filter {
-                uiState.searchQuery.isEmpty || $0.finalText.localizedCaseInsensitiveContains(uiState.searchQuery)
+            let filtered = controller.history.filter { rec in
+                let matchesSearch = uiState.searchQuery.isEmpty || rec.finalText.localizedCaseInsensitiveContains(uiState.searchQuery)
+                let matchesFav = !uiState.showFavoritesOnly || rec.isFavorite
+                return matchesSearch && matchesFav
             }
 
             if filtered.isEmpty {
@@ -309,6 +322,34 @@ struct MainWindowView: View {
                                 .foregroundStyle(.secondary)
                             Spacer()
                             Button {
+                                controller.toggleFavorite(record)
+                            } label: {
+                                Image(systemName: record.isFavorite ? "star.fill" : "star")
+                                    .foregroundStyle(record.isFavorite ? .yellow : .secondary)
+                            }
+                            .buttonStyle(.borderless)
+                            .help("Marcar como favorito")
+
+                            if controller.settings.aiProvider != .disabled {
+                                if controller.reprocessingRecordID == record.id {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Menu {
+                                        ForEach(AIModePreset.allCases.filter { $0 != .custom }) { mode in
+                                            Button(mode.displayName) {
+                                                controller.reprocessRecord(record, with: mode)
+                                            }
+                                        }
+                                    } label: {
+                                        Image(systemName: "sparkles")
+                                    }
+                                    .menuStyle(.borderlessButton)
+                                    .frame(width: 24)
+                                    .help("Re-procesar con IA y copiar")
+                                }
+                            }
+
+                            Button {
                                 controller.copyRecord(record)
                             } label: {
                                 Image(systemName: "doc.on.doc")
@@ -337,41 +378,105 @@ struct MainWindowView: View {
         .background(detailBackground)
     }
 
-    // MARK: - Archivos
+    // MARK: - Archivos y Modo Reuniones
     private var filesView: some View {
-        VStack(spacing: 20) {
-            VStack(spacing: 12) {
-                Image(systemName: "waveform.badge.plus")
-                    .font(.system(size: 42))
-                    .foregroundStyle(.secondary)
-                Text("Arrastra un archivo de audio aquí")
-                    .font(.title3.bold())
-                Text("Soporta WAV, M4A, MP3 y FLAC usando el motor de transcripción seleccionado.")
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: .infinity, maxHeight: 240)
-            .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(
-                        uiState.isDropTargeted ? Color.accentColor : Color.secondary.opacity(0.35),
-                        style: StrokeStyle(lineWidth: 2, dash: [8])
-                    )
-            )
-            .onDrop(of: [.fileURL], isTargeted: $uiState.isDropTargeted) { providers in
-                guard let first = providers.first else { return false }
-                _ = first.loadObject(ofClass: URL.self) { url, _ in
-                    guard let url else { return }
-                    Task { @MainActor in
-                        controller.transcribeImportedFile(url: url)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(spacing: 12) {
+                    Image(systemName: "film.stack")
+                        .font(.system(size: 38))
+                        .foregroundStyle(.secondary)
+                    Text("Arrastra un archivo de audio o video aquí")
+                        .font(.title3.bold())
+                    Text("Soporta MP4, MOV, M4V, WAV, M4A, MP3 y FLAC con Parakeet Ultra en local.")
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+
+                    Button("Elegir audio o video...") {
+                        controller.pickAndTranscribeMediaFile()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(controller.isTranscribingFile)
+                }
+                .frame(maxWidth: .infinity, minHeight: 200)
+                .padding()
+                .background(
+                    RoundedRectangle(cornerRadius: 14)
+                        .strokeBorder(
+                            uiState.isDropTargeted ? Color.accentColor : Color.secondary.opacity(0.35),
+                            style: StrokeStyle(lineWidth: 2, dash: [8])
+                        )
+                )
+                .onDrop(of: [.fileURL], isTargeted: $uiState.isDropTargeted) { providers in
+                    guard let first = providers.first else { return false }
+                    _ = first.loadObject(ofClass: URL.self) { url, _ in
+                        guard let url else { return }
+                        Task { @MainActor in
+                            controller.transcribeImportedFile(url: url)
+                        }
+                    }
+                    return true
+                }
+
+                if controller.isTranscribingFile || !controller.fileTranscriptionStatus.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(controller.fileTranscriptionStatus)
+                                .font(.subheadline.weight(.medium))
+                            Spacer()
+                            if controller.isTranscribingFile {
+                                Text("\(Int(round(controller.fileTranscriptionProgress * 100)))%")
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        if controller.isTranscribingFile {
+                            ProgressView(value: controller.fileTranscriptionProgress)
+                        }
+                    }
+                    .padding(14)
+                    .background(rowBackground)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+
+                // Modo Reuniones (Micrófono + Audio del sistema)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Label("Modo Reuniones (Micrófono + Audio del sistema)", systemImage: "person.2.wave.2")
+                                .font(.headline)
+                            Text("Graba tu voz y el audio de Zoom, Meet, Teams o YouTube a la vez y transcribe toda la reunión en local.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button {
+                            controller.toggleMeetingRecording()
+                        } label: {
+                            Label(
+                                controller.isMeetingRecording
+                                    ? "Detener (\(formatSpokenDuration(controller.meetingElapsedSeconds)))"
+                                    : "Grabar reunión",
+                                systemImage: controller.isMeetingRecording ? "stop.circle.fill" : "record.circle"
+                            )
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(controller.isMeetingRecording ? .red : .accentColor)
+                        .disabled(controller.isTranscribingFile)
+                    }
+
+                    if let err = controller.meetingErrorMessage {
+                        Text(err)
+                            .font(.caption)
+                            .foregroundStyle(.orange)
                     }
                 }
-                return true
+                .padding(16)
+                .background(rowBackground)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
             }
-
-            Spacer()
+            .padding(24)
         }
-        .padding(24)
         .background(detailBackground)
     }
 
@@ -488,6 +593,89 @@ struct MainWindowView: View {
                             }
                             .buttonStyle(.borderless)
                         }
+                    }
+                }
+            }
+
+            Section("Snippets / Plantillas por voz y Comandos") {
+                Toggle("Comandos de formato por voz («nueva línea», «nuevo párrafo»)", isOn: $controller.settings.voiceCommandsEnabled)
+
+                HStack(spacing: 8) {
+                    TextField("Disparador (ej. firma abr)", text: $uiState.newSnippetTrigger)
+                        .textFieldStyle(.roundedBorder)
+                    TextField("Texto completo a pegar", text: $uiState.newSnippetExpansion)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Agregar") {
+                        let t = uiState.newSnippetTrigger.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let e = uiState.newSnippetExpansion.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !t.isEmpty, !e.isEmpty else { return }
+                        controller.settings.voiceSnippets.append(VoiceSnippet(trigger: t, expansion: e))
+                        uiState.newSnippetTrigger = ""
+                        uiState.newSnippetExpansion = ""
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
+
+                ForEach(controller.settings.voiceSnippets) { snippet in
+                    HStack {
+                        Text("“\(snippet.trigger)”")
+                            .font(.system(.body, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                        Image(systemName: "arrow.right")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(snippet.expansion.replacingOccurrences(of: "\n", with: " ↵ "))
+                            .lineLimit(1)
+                        Spacer()
+                        Button(role: .destructive) {
+                            controller.settings.voiceSnippets.removeAll { $0.id == snippet.id }
+                        } label: {
+                            Image(systemName: "trash")
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+            }
+
+            Section("Modos automáticos por aplicación (App-Aware)") {
+                Toggle("Cambiar modo de IA automáticamente según la app activa", isOn: $controller.settings.appModeRulesEnabled)
+
+                HStack(spacing: 8) {
+                    TextField("App (ej. Mail, WhatsApp, Cursor)", text: $uiState.newRuleAppName)
+                        .textFieldStyle(.roundedBorder)
+                    Picker("", selection: $uiState.newRuleMode) {
+                        ForEach(AIModePreset.allCases.filter { $0 != .custom }) { mode in
+                            Text(mode.displayName).tag(mode)
+                        }
+                    }
+                    .labelsHidden()
+                    Button("Agregar") {
+                        let app = uiState.newRuleAppName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !app.isEmpty else { return }
+                        controller.settings.appModeRules.append(AppModeRule(appNameContains: app, mode: uiState.newRuleMode))
+                        uiState.newRuleAppName = ""
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
+
+                ForEach(controller.settings.appModeRules) { rule in
+                    HStack {
+                        Text(rule.appNameContains)
+                            .font(.body.bold())
+                        Image(systemName: "arrow.right")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(rule.mode.displayName)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button(role: .destructive) {
+                            controller.settings.appModeRules.removeAll { $0.id == rule.id }
+                        } label: {
+                            Image(systemName: "trash")
+                        }
+                        .buttonStyle(.borderless)
                     }
                 }
             }
