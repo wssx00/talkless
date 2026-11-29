@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TalklessCore
 import UniformTypeIdentifiers
 
 /// Configura la ventana con barra de título oculta y apariencia sincronizada con el tema.

@@ -1,14 +1,14 @@
 import Foundation
 
 /// Contrato base para post-procesamiento con IA (limpieza, correo formal, resumen, traducción).
-protocol AIPostProcessor: Sendable {
+public protocol AIPostProcessor: Sendable {
     var provider: AIProviderKind { get }
     func process(text: String, settings: AppSettings) async throws -> String
 }
 
 /// Expande snippets / plantillas por voz (ej. "firma abr" -> "Saludos,\nABR LLC").
-enum VoiceSnippetExpander {
-    static func apply(_ snippets: [VoiceSnippet], to text: String) -> String {
+public enum VoiceSnippetExpander {
+    public static func apply(_ snippets: [VoiceSnippet], to text: String) -> String {
         let cleanedWhole = text
             .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
             .lowercased()
@@ -43,8 +43,8 @@ enum VoiceSnippetExpander {
 }
 
 /// Procesa comandos de voz de formato ("nueva línea", "nuevo párrafo", "salto de línea").
-enum VoiceCommandProcessor {
-    static func apply(to text: String, enabled: Bool) -> String {
+public enum VoiceCommandProcessor {
+    public static func apply(to text: String, enabled: Bool) -> String {
         guard enabled else { return text }
         var result = text
         let rules: [(pattern: String, replacement: String)] = [
@@ -65,8 +65,8 @@ enum VoiceCommandProcessor {
 }
 
 /// Aplica el diccionario personal de reemplazos antes o después de la IA.
-enum DictionaryReplacer {
-    static func apply(_ replacements: [DictionaryReplacement], to text: String) -> String {
+public enum DictionaryReplacer {
+    public static func apply(_ replacements: [DictionaryReplacement], to text: String) -> String {
         var result = text
         for entry in replacements {
             let spoken = entry.spoken.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -233,8 +233,8 @@ struct OllamaLocalAIProcessor: AIPostProcessor {
     }
 }
 
-enum AIPostProcessorFactory {
-    static func make(for provider: AIProviderKind) -> any AIPostProcessor {
+public enum AIPostProcessorFactory {
+    public static func make(for provider: AIProviderKind) -> any AIPostProcessor {
         switch provider {
         case .disabled:
             return PassthroughAIProcessor()

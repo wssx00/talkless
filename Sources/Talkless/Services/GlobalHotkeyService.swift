@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import Foundation
+import TalklessCore
 
 /// Registra cualquier atajo global de macOS con soporte para modo Toggle y Push-to-Talk
 /// (eventos Press y Release), además de cancelación global con la tecla Esc mientras grabas.

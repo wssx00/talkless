@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TalklessCore
 
 @MainActor
 final class HotkeyRecorderState: ObservableObject {

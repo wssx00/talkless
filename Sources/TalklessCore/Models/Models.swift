@@ -1,13 +1,13 @@
 import Foundation
 
-enum DictationState: Equatable, Sendable {
+public enum DictationState: Equatable, Sendable {
     case idle
     case recording
     case transcribing
     case postProcessing
     case error(String)
 
-    var statusLabel: String {
+    public var statusLabel: String {
         switch self {
         case .idle: return "Listo"
         case .recording: return "Escuchando..."
@@ -17,7 +17,7 @@ enum DictationState: Equatable, Sendable {
         }
     }
 
-    var isBusy: Bool {
+    public var isBusy: Bool {
         switch self {
         case .recording, .transcribing, .postProcessing: return true
         default: return false
@@ -25,13 +25,13 @@ enum DictationState: Equatable, Sendable {
     }
 }
 
-enum DictationTriggerMode: String, CaseIterable, Codable, Identifiable, Sendable {
+public enum DictationTriggerMode: String, CaseIterable, Codable, Identifiable, Sendable {
     case toggle = "toggle"
     case pushToTalk = "push_to_talk"
 
-    var id: String { rawValue }
+    public var id: String { rawValue }
 
-    var displayName: String {
+    public var displayName: String {
         switch self {
         case .toggle: return "Pulsar para iniciar / detener"
         case .pushToTalk: return "Push-to-Talk (mantener presionado para hablar)"
@@ -39,14 +39,14 @@ enum DictationTriggerMode: String, CaseIterable, Codable, Identifiable, Sendable
     }
 }
 
-enum TranscriptionEngineKind: String, CaseIterable, Codable, Identifiable, Sendable {
+public enum TranscriptionEngineKind: String, CaseIterable, Codable, Identifiable, Sendable {
     case parakeetUltra = "parakeet_ultra"
     case appleSpeech = "apple_speech"
     case cloudAPI = "cloud_api"
 
-    var id: String { rawValue }
+    public var id: String { rawValue }
 
-    var displayName: String {
+    public var displayName: String {
         switch self {
         case .parakeetUltra: return "NVIDIA Parakeet Ultra (Local CoreML)"
         case .appleSpeech: return "Apple Speech (Nativo)"
@@ -54,28 +54,28 @@ enum TranscriptionEngineKind: String, CaseIterable, Codable, Identifiable, Senda
         }
     }
 
-    var subtitle: String {
+    public var subtitle: String {
         switch self {
         case .parakeetUltra: return "Usa tu modelo Parakeet Ultra local en Apple Neural Engine (multilingüe, con puntuación)."
-        case .appleSpeech: return "Usa SFSpeechRecognizer de macOS como respaldo nativo."
+        case .appleSpeech: return "Usa SFSpeechRecognizer nativo de Apple como respaldo."
         case .cloudAPI: return "Requiere una API Key de OpenAI o Groq en la sección de IA."
         }
     }
 
-    var isImplemented: Bool {
+    public var isImplemented: Bool {
         self == .parakeetUltra || self == .appleSpeech
     }
 }
 
-enum AIProviderKind: String, CaseIterable, Codable, Identifiable, Sendable {
+public enum AIProviderKind: String, CaseIterable, Codable, Identifiable, Sendable {
     case disabled = "disabled"
     case gemini = "gemini"
     case openai = "openai"
     case localOllama = "ollama"
 
-    var id: String { rawValue }
+    public var id: String { rawValue }
 
-    var displayName: String {
+    public var displayName: String {
         switch self {
         case .disabled: return "Desactivado (solo transcripción)"
         case .gemini: return "Google Gemini API"
@@ -84,7 +84,7 @@ enum AIProviderKind: String, CaseIterable, Codable, Identifiable, Sendable {
         }
     }
 
-    var defaultModel: String {
+    public var defaultModel: String {
         switch self {
         case .disabled: return ""
         case .gemini: return "gemini-2.5-flash"
@@ -93,7 +93,7 @@ enum AIProviderKind: String, CaseIterable, Codable, Identifiable, Sendable {
         }
     }
 
-    var defaultEndpoint: String {
+    public var defaultEndpoint: String {
         switch self {
         case .disabled: return ""
         case .gemini: return "https://generativelanguage.googleapis.com/v1beta"
@@ -103,16 +103,16 @@ enum AIProviderKind: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 }
 
-enum AIModePreset: String, CaseIterable, Codable, Identifiable, Sendable {
+public enum AIModePreset: String, CaseIterable, Codable, Identifiable, Sendable {
     case cleanAndPunctuate = "clean"
     case formalEmail = "email"
     case conciseMessage = "concise"
     case translateEnglish = "translate_en"
     case custom = "custom"
 
-    var id: String { rawValue }
+    public var id: String { rawValue }
 
-    var displayName: String {
+    public var displayName: String {
         switch self {
         case .cleanAndPunctuate: return "Limpiar y puntuar"
         case .formalEmail: return "Correo formal"
@@ -122,7 +122,7 @@ enum AIModePreset: String, CaseIterable, Codable, Identifiable, Sendable {
         }
     }
 
-    var systemPrompt: String {
+    public var systemPrompt: String {
         switch self {
         case .cleanAndPunctuate:
             return "Corrige ortografía, puntuación y muletillas de esta transcripción de voz sin cambiar el significado ni agregar comentarios. Devuelve solo el texto corregido."
@@ -138,74 +138,80 @@ enum AIModePreset: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 }
 
-struct DictionaryReplacement: Identifiable, Codable, Equatable, Sendable {
-    let id: UUID
-    var spoken: String
-    var replacement: String
+public struct DictionaryReplacement: Identifiable, Codable, Equatable, Sendable {
+    public let id: UUID
+    public var spoken: String
+    public var replacement: String
 
-    init(id: UUID = UUID(), spoken: String, replacement: String) {
+    public init(id: UUID = UUID(), spoken: String, replacement: String) {
         self.id = id
         self.spoken = spoken
         self.replacement = replacement
     }
 
-    static let defaults: [DictionaryReplacement] = [
+    public static let defaults: [DictionaryReplacement] = [
         DictionaryReplacement(spoken: "talcules", replacement: "Talkless"),
         DictionaryReplacement(spoken: "talk less", replacement: "Talkless")
     ]
 }
 
-struct VoiceSnippet: Identifiable, Codable, Equatable, Sendable {
-    let id: UUID
-    var trigger: String
-    var expansion: String
+public struct VoiceSnippet: Identifiable, Codable, Equatable, Sendable {
+    public let id: UUID
+    public var trigger: String
+    public var expansion: String
 
-    init(id: UUID = UUID(), trigger: String, expansion: String) {
+    public init(id: UUID = UUID(), trigger: String, expansion: String) {
         self.id = id
         self.trigger = trigger
         self.expansion = expansion
     }
 
-    static let defaults: [VoiceSnippet] = [
+    public static let defaults: [VoiceSnippet] = [
         VoiceSnippet(trigger: "firma abr", expansion: "Saludos,\nABR LLC")
     ]
 }
 
-struct AppModeRule: Identifiable, Codable, Equatable, Sendable {
-    let id: UUID
-    var appNameContains: String
-    var mode: AIModePreset
+public struct AppModeRule: Identifiable, Codable, Equatable, Sendable {
+    public let id: UUID
+    public var appNameContains: String
+    public var mode: AIModePreset
 
-    init(id: UUID = UUID(), appNameContains: String, mode: AIModePreset) {
+    public init(id: UUID = UUID(), appNameContains: String, mode: AIModePreset) {
         self.id = id
         self.appNameContains = appNameContains
         self.mode = mode
     }
 
-    static let defaults: [AppModeRule] = [
+    public static let defaults: [AppModeRule] = [
         AppModeRule(appNameContains: "Mail", mode: .formalEmail),
         AppModeRule(appNameContains: "WhatsApp", mode: .conciseMessage),
         AppModeRule(appNameContains: "Slack", mode: .conciseMessage)
     ]
 }
 
-struct TranscriptionRecord: Identifiable, Codable, Equatable, Sendable {
-    let id: UUID
-    let createdAt: Date
-    let rawText: String
-    var finalText: String
-    let durationSeconds: TimeInterval
-    let engine: TranscriptionEngineKind
-    let sourceName: String
-    let targetAppName: String?
-    let targetAppBundleID: String?
-    var isFavorite: Bool
+public enum DevicePlatform: String, Codable, Sendable {
+    case mac
+    case iphone
+}
 
-    var wordCount: Int {
+public struct TranscriptionRecord: Identifiable, Codable, Equatable, Sendable {
+    public let id: UUID
+    public let createdAt: Date
+    public let rawText: String
+    public var finalText: String
+    public let durationSeconds: TimeInterval
+    public let engine: TranscriptionEngineKind
+    public let sourceName: String
+    public let targetAppName: String?
+    public let targetAppBundleID: String?
+    public var isFavorite: Bool
+    public let platform: DevicePlatform
+
+    public var wordCount: Int {
         finalText.split { $0.isWhitespace || $0.isNewline }.count
     }
 
-    init(
+    public init(
         id: UUID = UUID(),
         createdAt: Date = Date(),
         rawText: String,
@@ -215,7 +221,8 @@ struct TranscriptionRecord: Identifiable, Codable, Equatable, Sendable {
         sourceName: String = "Micrófono",
         targetAppName: String? = nil,
         targetAppBundleID: String? = nil,
-        isFavorite: Bool = false
+        isFavorite: Bool = false,
+        platform: DevicePlatform = .mac
     ) {
         self.id = id
         self.createdAt = createdAt
@@ -227,9 +234,10 @@ struct TranscriptionRecord: Identifiable, Codable, Equatable, Sendable {
         self.targetAppName = targetAppName
         self.targetAppBundleID = targetAppBundleID
         self.isFavorite = isFavorite
+        self.platform = platform
     }
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         createdAt = try c.decode(Date.self, forKey: .createdAt)
@@ -241,24 +249,26 @@ struct TranscriptionRecord: Identifiable, Codable, Equatable, Sendable {
         targetAppName = try c.decodeIfPresent(String.self, forKey: .targetAppName)
         targetAppBundleID = try c.decodeIfPresent(String.self, forKey: .targetAppBundleID)
         isFavorite = try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
+        platform = try c.decodeIfPresent(DevicePlatform.self, forKey: .platform) ?? .mac
     }
 }
 
-enum AppInfo {
-    static let name = "Talkless"
-    static let creator = "Created by ABR LLC"
-    static let version = "Beta 1.21.26"
-    static let fullCredit = "Created by ABR LLC · Beta 1.21.26"
+public enum AppInfo {
+    public static let name = "Talkless"
+    public static let creator = "Created by ABR LLC"
+    public static let version = "Beta 1.22.26"
+    public static let fullCredit = "Created by ABR LLC · Beta 1.22.26"
+    public static let appGroupIdentifier = "group.app.talkless.shared"
 }
 
-enum AppTheme: String, CaseIterable, Codable, Identifiable, Sendable {
+public enum AppTheme: String, CaseIterable, Codable, Identifiable, Sendable {
     case system = "system"
     case dark = "dark"
     case light = "light"
 
-    var id: String { rawValue }
+    public var id: String { rawValue }
 
-    var displayName: String {
+    public var displayName: String {
         switch self {
         case .system: return "Automático (según el sistema)"
         case .dark: return "Oscuro (Negro)"
@@ -267,53 +277,60 @@ enum AppTheme: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 }
 
-struct HotkeyBinding: Codable, Equatable, Sendable {
-    enum Kind: String, Codable, Sendable {
+public struct HotkeyBinding: Codable, Equatable, Sendable {
+    public enum Kind: String, Codable, Sendable {
         case keyCombo
         case singleModifier
     }
 
-    var kind: Kind
-    var keyCode: UInt32
-    var carbonModifiers: UInt32
-    var displayLabel: String
+    public var kind: Kind
+    public var keyCode: UInt32
+    public var carbonModifiers: UInt32
+    public var displayLabel: String
 
-    static let optionSpace = HotkeyBinding(
+    public init(kind: Kind, keyCode: UInt32, carbonModifiers: UInt32, displayLabel: String) {
+        self.kind = kind
+        self.keyCode = keyCode
+        self.carbonModifiers = carbonModifiers
+        self.displayLabel = displayLabel
+    }
+
+    public static let optionSpace = HotkeyBinding(
         kind: .keyCombo,
         keyCode: 49,
         carbonModifiers: 2048,
         displayLabel: "⌥ + Espacio"
     )
 
-    static let fnKey = HotkeyBinding(
+    public static let fnKey = HotkeyBinding(
         kind: .singleModifier,
         keyCode: 63,
         carbonModifiers: 0,
         displayLabel: "Fn (🌐)"
     )
 
-    static let rightOption = HotkeyBinding(
+    public static let rightOption = HotkeyBinding(
         kind: .singleModifier,
         keyCode: 61,
         carbonModifiers: 0,
         displayLabel: "⌥ Derecha"
     )
 
-    static let rightCommand = HotkeyBinding(
+    public static let rightCommand = HotkeyBinding(
         kind: .singleModifier,
         keyCode: 54,
         carbonModifiers: 0,
         displayLabel: "⌘ Derecha"
     )
 
-    static let cmdShiftSpace = HotkeyBinding(
+    public static let cmdShiftSpace = HotkeyBinding(
         kind: .keyCombo,
         keyCode: 49,
         carbonModifiers: 256 | 512,
         displayLabel: "⌘ + ⇧ + Espacio"
     )
 
-    static let presets: [HotkeyBinding] = [
+    public static let presets: [HotkeyBinding] = [
         .optionSpace,
         .fnKey,
         .rightOption,
@@ -322,44 +339,42 @@ struct HotkeyBinding: Codable, Equatable, Sendable {
     ]
 }
 
-struct AppSettings: Codable, Equatable, Sendable {
-    var selectedEngine: TranscriptionEngineKind = .parakeetUltra
-    var parakeetModelPath: String = ParakeetUltraEngine.defaultModelDirectory.path
-    var hotkey: HotkeyBinding = .optionSpace
-    var triggerMode: DictationTriggerMode = .toggle
-    var theme: AppTheme = .system
-    var localeIdentifier: String = "es-ES"
-    var selectedMicrophoneUID: String = "" // "" = Predeterminado del sistema
-    var autoPasteEnabled: Bool = true
-    var showFloatingHUD: Bool = true
-    var preserveClipboard: Bool = false
-    var pauseMediaWhileDictating: Bool = true
-    var trimSilenceEnabled: Bool = true
-    var autoStopOnSilenceEnabled: Bool = false
-    var launchAtLogin: Bool = false
-    var keyboardStatsEnabled: Bool = false
-    var soundFeedbackEnabled: Bool = true
-    var startSoundName: String = "Tink"
-    var stopSoundName: String = "Pop"
+public struct AppSettings: Codable, Equatable, Sendable {
+    public var selectedEngine: TranscriptionEngineKind = .parakeetUltra
+    public var parakeetModelPath: String = ParakeetUltraEngine.defaultModelDirectory.path
+    public var hotkey: HotkeyBinding = .optionSpace
+    public var triggerMode: DictationTriggerMode = .toggle
+    public var theme: AppTheme = .system
+    public var localeIdentifier: String = "es-ES"
+    public var selectedMicrophoneUID: String = ""
+    public var autoPasteEnabled: Bool = true
+    public var showFloatingHUD: Bool = true
+    public var preserveClipboard: Bool = false
+    public var pauseMediaWhileDictating: Bool = true
+    public var trimSilenceEnabled: Bool = true
+    public var autoStopOnSilenceEnabled: Bool = false
+    public var launchAtLogin: Bool = false
+    public var keyboardStatsEnabled: Bool = false
+    public var soundFeedbackEnabled: Bool = true
+    public var startSoundName: String = "Tink"
+    public var stopSoundName: String = "Pop"
 
-    // Diccionario personal, snippets, comandos de voz y modos por app
-    var voiceCommandsEnabled: Bool = true
-    var dictionaryReplacements: [DictionaryReplacement] = DictionaryReplacement.defaults
-    var voiceSnippets: [VoiceSnippet] = VoiceSnippet.defaults
-    var appModeRulesEnabled: Bool = true
-    var appModeRules: [AppModeRule] = AppModeRule.defaults
+    public var voiceCommandsEnabled: Bool = true
+    public var dictionaryReplacements: [DictionaryReplacement] = DictionaryReplacement.defaults
+    public var voiceSnippets: [VoiceSnippet] = VoiceSnippet.defaults
+    public var appModeRulesEnabled: Bool = true
+    public var appModeRules: [AppModeRule] = AppModeRule.defaults
 
-    // Post-procesamiento con IA
-    var aiProvider: AIProviderKind = .disabled
-    var aiModePreset: AIModePreset = .cleanAndPunctuate
-    var aiSystemPrompt: String = AIModePreset.cleanAndPunctuate.systemPrompt
-    var aiEndpointURL: String = ""
-    var aiModelName: String = ""
-    var aiAPIKey: String = ""
+    public var aiProvider: AIProviderKind = .disabled
+    public var aiModePreset: AIModePreset = .cleanAndPunctuate
+    public var aiSystemPrompt: String = AIModePreset.cleanAndPunctuate.systemPrompt
+    public var aiEndpointURL: String = ""
+    public var aiModelName: String = ""
+    public var aiAPIKey: String = ""
 
-    init() {}
+    public init() {}
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         selectedEngine = try c.decodeIfPresent(TranscriptionEngineKind.self, forKey: .selectedEngine) ?? .parakeetUltra
         parakeetModelPath = try c.decodeIfPresent(String.self, forKey: .parakeetModelPath) ?? ParakeetUltraEngine.defaultModelDirectory.path
@@ -392,11 +407,11 @@ struct AppSettings: Codable, Equatable, Sendable {
         aiAPIKey = try c.decodeIfPresent(String.self, forKey: .aiAPIKey) ?? ""
     }
 
-    var effectiveAISystemPrompt: String {
+    public var effectiveAISystemPrompt: String {
         aiModePreset == .custom ? aiSystemPrompt : aiModePreset.systemPrompt
     }
 
-    static let supportedLocales: [(id: String, name: String)] = [
+    public static let supportedLocales: [(id: String, name: String)] = [
         ("es-ES", "Español (España)"),
         ("es-MX", "Español (México)"),
         ("en-US", "English (US)"),

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TalklessCore
 
 /// Panel flotante estilo pill (cápsula) de vidrio esmerilado con icono de la app activa,
 /// 30 barras reactivas a la voz y sombreado neutro limpio (sin aura roja).

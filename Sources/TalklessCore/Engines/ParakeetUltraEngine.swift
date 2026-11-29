@@ -2,24 +2,28 @@
 @preconcurrency import CoreML
 import Foundation
 
-/// Motor nativo CoreML para NVIDIA Parakeet Ultra TDT v3 (reutiliza los modelos ya descargados en FluidAudio).
-final class ParakeetUltraEngine: TranscriptionEngine, @unchecked Sendable {
-    let kind: TranscriptionEngineKind = .parakeetUltra
+/// Motor nativo CoreML para NVIDIA Parakeet Ultra TDT v3 (compatible con macOS 14+ e iOS 17+).
+public final class ParakeetUltraEngine: TranscriptionEngine, @unchecked Sendable {
+    public let kind: TranscriptionEngineKind = .parakeetUltra
     private let modelDirectory: URL
     private let trimSilence: Bool
 
-    init(modelDirectory: URL, trimSilence: Bool = true) {
+    public init(modelDirectory: URL, trimSilence: Bool = true) {
         self.modelDirectory = modelDirectory
         self.trimSilence = trimSilence
     }
 
-    static var defaultModelDirectory: URL {
+    public static var defaultModelDirectory: URL {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
+            ?? FileManager.default.temporaryDirectory
+        #if os(macOS)
         return appSupport.appendingPathComponent("FluidAudio/Models/parakeet-ultra", isDirectory: true)
+        #else
+        return appSupport.appendingPathComponent("Talkless/Models/parakeet-ultra", isDirectory: true)
+        #endif
     }
 
-    static func isModelAvailable(at directory: URL) -> Bool {
+    public static func isModelAvailable(at directory: URL) -> Bool {
         let fm = FileManager.default
         let required = [
             "Preprocessor.mlmodelc",
@@ -31,11 +35,11 @@ final class ParakeetUltraEngine: TranscriptionEngine, @unchecked Sendable {
         return required.allSatisfy { fm.fileExists(atPath: directory.appendingPathComponent($0).path) }
     }
 
-    func transcribe(audioFileURL: URL, localeIdentifier: String) async throws -> String {
+    public func transcribe(audioFileURL: URL, localeIdentifier: String) async throws -> String {
         try await transcribeWithProgress(audioFileURL: audioFileURL, localeIdentifier: localeIdentifier, onProgress: nil)
     }
 
-    func transcribeWithProgress(
+    public func transcribeWithProgress(
         audioFileURL: URL,
         localeIdentifier: String,
         onProgress: (@Sendable (Double) -> Void)?

@@ -2,18 +2,18 @@ import Foundation
 import Speech
 
 /// Contrato base para cualquier motor de transcripción (Parakeet Ultra CoreML, Apple Speech, API cloud).
-protocol TranscriptionEngine: Sendable {
+public protocol TranscriptionEngine: Sendable {
     var kind: TranscriptionEngineKind { get }
     func transcribe(audioFileURL: URL, localeIdentifier: String) async throws -> String
 }
 
-enum TranscriptionError: LocalizedError {
+public enum TranscriptionError: LocalizedError {
     case recognizerUnavailable(String)
     case permissionDenied
     case notConfigured(String)
     case emptyTranscript
 
-    var errorDescription: String? {
+    public var errorDescription: String? {
         switch self {
         case .recognizerUnavailable(let locale):
             return "El motor de reconocimiento no está disponible para \(locale)."
@@ -80,8 +80,8 @@ struct CloudAPIEngineStub: TranscriptionEngine {
     }
 }
 
-enum TranscriptionEngineFactory {
-    static func make(for settings: AppSettings) -> any TranscriptionEngine {
+public enum TranscriptionEngineFactory {
+    public static func make(for settings: AppSettings) -> any TranscriptionEngine {
         switch settings.selectedEngine {
         case .parakeetUltra:
             let path = settings.parakeetModelPath.isEmpty

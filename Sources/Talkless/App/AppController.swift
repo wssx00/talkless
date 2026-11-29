@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import TalklessCore
 import UniformTypeIdentifiers
 
 enum HistoryExportFormat: String, CaseIterable, Identifiable {

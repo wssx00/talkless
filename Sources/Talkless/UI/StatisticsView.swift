@@ -1,4 +1,5 @@
 import SwiftUI
+import TalklessCore
 
 struct StatisticsView: View {
     @Environment(\.colorScheme) private var colorScheme

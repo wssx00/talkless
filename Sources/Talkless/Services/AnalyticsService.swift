@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import TalklessCore
 
 @MainActor
 private enum AppIconCache {
