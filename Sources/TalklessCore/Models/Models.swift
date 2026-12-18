@@ -256,8 +256,8 @@ public struct TranscriptionRecord: Identifiable, Codable, Equatable, Sendable {
 public enum AppInfo {
     public static let name = "Talkless"
     public static let creator = "Created by ABR LLC"
-    public static let version = "Beta 1.22.26"
-    public static let fullCredit = "Created by ABR LLC · Beta 1.22.26"
+    public static let version = "Beta 1.24.26"
+    public static let fullCredit = "Created by ABR LLC · Beta 1.24.26"
     public static let appGroupIdentifier = "group.app.talkless.shared"
 }
 

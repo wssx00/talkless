@@ -6,7 +6,7 @@ El núcleo compartido **`TalklessCore`** (`Sources/TalklessCore/`) ya está sepa
 
 1. Instala **Xcode** desde la Mac App Store.
 2. Abre Xcode → **File → New → Project → iOS → App** llamado `Talkless` (Bundle ID: `app.talkless.ios`).
-3. En **Package Dependencies**, agrega este paquete local (`/Users/arnold/Desktop/Gemini/Talkless`) y enlaza la librería **`TalklessCore`**.
+3. En **Package Dependencies**, agrega este paquete local (la carpeta de este repositorio) y enlaza la librería **`TalklessCore`**.
 4. Reemplaza el archivo principal por `iOS/TalklessiOSApp.swift`.
 5. *(Opcional — para dictar en WhatsApp, Safari, etc.)*:
    - Agrega un target **Custom Keyboard Extension** llamado `TalklessKeyboard` y usa `iOS/TalklessKeyboardViewController.swift`.

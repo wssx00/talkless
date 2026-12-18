@@ -11,8 +11,10 @@ DerivedData/
 *.swp
 *~
 
-# Local user data / certificates
+# Local user data / certificates / internal notes
 *.p12
 *.pem
 *.cer
 *.key
+CONTEXTO.md
+scripts/set_icon_and_build.sh
